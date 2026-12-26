@@ -13,6 +13,15 @@ import yaml
 
 from .schema import Document
 
+FRONT_MATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
+
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+SHORTCODE_RE = re.compile(r"\{\{[<%].*?[%>]\}\}", re.DOTALL)
+MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]+\)")
+MD_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\([^)]+\)")
+HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>\n]*>")
+MANY_BLANK_LINES_RE = re.compile(r"\n{3,}")
+
 HANDBOOK_REPO = "https://gitlab.com/gitlab-com/content-sites/handbook.git"
 # Pin the corpus to one commit so benchmark numbers stay comparable over time.
 HANDBOOK_COMMIT = "b39a273a97fe1c5ab687b243b282647b332ca29e"
@@ -40,40 +49,49 @@ def fetch_handbook(dest: Path, sections: list[str] = DEFAULT_SECTIONS,
         git fetch --depth 1 --filter=blob:none origin <commit>
         git checkout FETCH_HEAD
     """
-    raise NotImplementedError
+    dest = Path(dest)
+    if (dest / ".git").exists():
+        return dest                      # already downloaded, skip
+    dest.mkdir(parents=True, exist_ok=True)
 
+    def git(*args):
+        subprocess.run(["git", *args], cwd=dest, check=True)
+
+    git("init", "-q")
+    git("remote", "add", "origin", HANDBOOK_REPO)
+    git("sparse-checkout", "set", *sections)
+    git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit)
+    git("checkout", "-q", "FETCH_HEAD")
+    return dest
 
 def split_front_matter(raw: str) -> tuple[dict, str]:
-    """Split a page into (metadata dict, body).
 
-    Pages start with YAML between two `---` lines:
-        ---
-        title: "Incentives at GitLab"
-        ---
-        body...
-    Return ({}, raw) if there is no front matter or the YAML is broken.
-    TODO: a regex anchored at the start of the string + yaml.safe_load.
-    """
-    raise NotImplementedError
+    m = FRONT_MATTER_RE.match(raw)
+    if not m:
+        return {}, raw
+    meta = yaml.safe_load(m.group(1))
+    body = raw[m.end():]
+    return meta, body
 
 
 def clean_markdown(body: str) -> str:
-    """Remove site markup, keep the words a reader sees.
 
-    Must remove: HTML comments <!-- -->, Hugo shortcodes {{% ... %}} and
-    {{< ... >}}, images ![alt](src), HTML tags like <b>, and turn links
-    [text](url) into just `text`. Collapse 3+ newlines into 2, strip
-    trailing spaces, end with exactly one newline.
-    TODO: one compiled regex per thing above. Order matters (why?).
-    """
-    raise NotImplementedError
+    text = HTML_COMMENT_RE.sub("", body)
+    text = SHORTCODE_RE.sub("", text)
+    text = MD_IMAGE_RE.sub("", text)
+    text = MD_LINK_RE.sub(r"\1", text)
+    text = HTML_TAG_RE.sub("", text)
+    text = "\n".join(line.rstrip() for line in text.splitlines())
+    text = MANY_BLANK_LINES_RE.sub("\n\n", text)
+    return text.strip() + "\n"
 
 
 def path_to_url(rel_path: str) -> str:
-    """content/handbook/a/b.md       -> https://handbook.gitlab.com/handbook/a/b/
-    content/handbook/a/_index.md  -> https://handbook.gitlab.com/handbook/a/
-    """
-    raise NotImplementedError
+    p = rel_path.removeprefix("content/").removesuffix(".md")
+    if p.endswith("/_index"):
+        p = p.rsplit("/", 1)[0]
+    return f"{HANDBOOK_BASE_URL}/{p}/"
+
 
 
 def load_documents(repo_dir: Path, sections: list[str] = DEFAULT_SECTIONS,
@@ -85,4 +103,22 @@ def load_documents(repo_dir: Path, sections: list[str] = DEFAULT_SECTIONS,
     - skip pages with fewer than `min_words` words after cleaning
     - sort paths so the output order is stable between runs
     """
-    raise NotImplementedError
+    repo_dir = Path(repo_dir)
+    docs = []
+    for section in sections:
+        for path in sorted((repo_dir / section).rglob("*.md")):
+            rel = path.relative_to(repo_dir).as_posix()
+            meta, body = split_front_matter(path.read_text(encoding="utf-8"))
+            text = clean_markdown(body)
+            if len(text.split()) < min_words:
+                continue
+            doc_id = rel.removesuffix(".md").removesuffix("/_index")
+            docs.append(Document(
+                doc_id=doc_id,
+                title=str(meta.get("title") or Path(doc_id).name).strip(),
+                url=path_to_url(rel),
+                source_path = rel,
+                text=text,
+                description=str(meta.get("description") or "").strip(),
+            ))
+    return docs

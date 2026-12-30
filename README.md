@@ -19,7 +19,7 @@ Built from scratch as a learning project, using only free tools. The corpus is t
 ## Progress
 
 - [ ] Step 1: ingest and chunk (see [STEP1.md](STEP1.md))
-- [ ] Step 2: hybrid search and retrieval benchmark
+- [ ] Step 2: hybrid search and retrieval benchmark (see [STEP2.md](STEP2.md))
 - [ ] Step 3: grounded answers with verified citations
 - [ ] Step 4: ship it and track results over time
 
@@ -34,6 +34,8 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\Act
 pip install -e ".[dev]"
 pytest -q
 python scripts/build_corpus.py
+python scripts/build_index.py
+python scripts/evaluate.py
 ```
 
 ## License

@@ -1,13 +1,3 @@
-"""Step 1.4: heading-aware chunking. This is the most important file in step 1.
-
-Read STEP1.md for the walkthrough. Run `pytest -q` to check your work.
-
-THE RULE that makes citations verifiable:
-    chunk.text == document.text[chunk.char_start:chunk.char_end]
-Never build chunk text by joining strings. Work with character positions
-(spans) the whole way through and slice the document at the very end.
-"""
-
 from __future__ import annotations
 
 import re
@@ -15,61 +5,182 @@ from dataclasses import dataclass
 
 from .schema import Chunk, Document
 
+HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+EXPLICIT_ID_RE = re.compile(r"\s*\{#([^}]+)\}\s*$")
+FENCE_RE = re.compile(r"^\s*(```|~~~)")
+PARAGRAPH_GAP_RE = re.compile(r"\n\s*\n")
+SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[*-])")
+
 
 @dataclass
 class ChunkConfig:
-    target_words: int = 250  # aim for chunks about this big when splitting a long section
-    max_words: int = 400     # never produce a chunk bigger than this
-    min_words: int = 40      # merge pieces smaller than this into the next one
-    overlap_paragraphs: int = 0  # repeat N trailing paragraphs at the start of the next chunk
+    target_words: int = 250
+    max_words: int = 400
+    min_words: int = 40
+    overlap_paragraphs: int = 0
 
 
 @dataclass
 class Section:
-    start: int               # char offset where the section (its heading line) starts
-    end: int                 # char offset where the next section starts
-    heading_path: list[str]  # e.g. ["Benefits", "Health Insurance"]
-    anchor: str              # e.g. "health" -> used for the URL "#health"
+    start: int
+    end: int
+    heading_path: list[str]
+    anchor: str
 
 
 def slugify(heading: str) -> str:
-    """Turn heading text into the id Hugo gives it in the page's HTML.
+    s = heading.strip().lower()
+    s = re.sub(r"[^\w\- ]", "", s)
+    return s.replace(" ", "-")
 
-    "Calculation of Interim Bonus" -> "calculation-of-interim-bonus"
-    "What's new? (2024)"           -> "whats-new-2024"
-    Rule: lowercase, drop every char that isn't a letter/digit/space/-/_,
-    then spaces become hyphens.
-    """
-    raise NotImplementedError
+
+def heading_parts(raw: str) -> tuple[str, str]:
+    m = EXPLICIT_ID_RE.search(raw)
+    text = EXPLICIT_ID_RE.sub("", raw)
+    text = re.sub(r"[*_`]", "", text).strip()
+    return text, (m.group(1) if m else slugify(text))
 
 
 def split_sections(text: str) -> list[Section]:
-    """Cut the document at markdown headings (# to ######).
+    sections = []
+    stack = []
+    seen = {}
+    cur_start, cur_path, cur_anchor = 0, [], ""
+    in_fence = False
+    pos = 0
+    for line in text.splitlines(keepends=True):
+        if FENCE_RE.match(line):
+            in_fence = not in_fence
+        m = None if in_fence else HEADING_RE.match(line.rstrip("\n"))
+        if m:
+            if pos > cur_start:
+                sections.append(Section(cur_start, pos, cur_path, cur_anchor))
+            level = len(m.group(1))
+            heading, anchor = heading_parts(m.group(2))
+            n = seen.get(anchor, 0)
+            seen[anchor] = n + 1
+            if n:
+                anchor = f"{anchor}-{n}"
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            stack.append((level, heading))
+            cur_start, cur_path, cur_anchor = pos, [h for _, h in stack], anchor
+        pos += len(line)
+    if pos > cur_start:
+        sections.append(Section(cur_start, pos, cur_path, cur_anchor))
+    return sections
 
-    - Walk the text line by line, tracking your char position.
-    - Lines inside ``` code fences are NOT headings (a bash comment starts with #!).
-    - Keep a stack of (level, heading) to build heading_path: a "##" pops
-      everything at level >= 2 before being pushed.
-    - Heading may end with an explicit id: "## Links {#links}" -> text "Links", anchor "links".
-      Otherwise anchor = slugify(text). Strip * _ ` from the heading text.
-    - Duplicate anchors get "-1", "-2" ... like Hugo does.
-    - Text before the first heading is a section with heading_path [] and anchor "".
-    """
-    raise NotImplementedError
+
+# ---- chunk_document and its helpers --------------------------------------
+
+def words(text: str, start: int, end: int) -> int:
+    return len(text[start:end].split())
+
+
+def trim(text: str, start: int, end: int) -> tuple[int, int]:
+    while start < end and text[start].isspace():
+        start += 1
+    while end > start and text[end - 1].isspace():
+        end -= 1
+    return start, end
+
+
+def paragraph_spans(text: str, start: int, end: int) -> list[tuple[int, int]]:
+    spans, para_start = [], start
+    for gap in PARAGRAPH_GAP_RE.finditer(text, start, end):
+        spans.append((para_start, gap.start()))
+        para_start = gap.end()
+    spans.append((para_start, end))
+    return [(s, e) for s, e in spans if text[s:e].strip()]
+
+
+LINE_END_RE = re.compile(r"\n")
+
+
+def split_long_paragraph(text: str, start: int, end: int, limit: int) -> list[tuple[int, int]]:
+    """Cut one huge paragraph at sentence or line ends, about `limit` words per piece."""
+    cuts = {m.end() for m in SENTENCE_END_RE.finditer(text, start, end)}
+    cuts |= {m.end() for m in LINE_END_RE.finditer(text, start, end)}
+    pieces, piece_start = [], start
+    for cut in sorted(cuts) + [end]:
+        if words(text, piece_start, cut) >= limit:
+            pieces.append((piece_start, cut))
+            piece_start = cut
+    if piece_start < end:
+        pieces.append((piece_start, end))
+    return pieces
+
+
+def pack_section(text: str, sec: Section, cfg: ChunkConfig) -> list[tuple[int, int]]:
+    """Split one section into spans of about target_words, at paragraph boundaries."""
+    if words(text, sec.start, sec.end) <= cfg.max_words:
+        return [(sec.start, sec.end)]          # small enough: one piece
+
+    units = []                                  # paragraphs, with huge ones pre-split
+    for s, e in paragraph_spans(text, sec.start, sec.end):
+        if words(text, s, e) > cfg.max_words:
+            units.extend(split_long_paragraph(text, s, e, cfg.target_words))
+        else:
+            units.append((s, e))
+
+    pieces, group = [], []
+    for unit in units:
+        if group and words(text, group[0][0], unit[1]) > cfg.target_words:
+            pieces.append((group[0][0], group[-1][1]))
+            group = group[-cfg.overlap_paragraphs:] if cfg.overlap_paragraphs else []
+        group.append(unit)
+    if group:
+        pieces.append((group[0][0], group[-1][1]))
+    return pieces
 
 
 def chunk_document(doc: Document, cfg: ChunkConfig | None = None) -> list[Chunk]:
-    """Turn one Document into Chunks.
+    cfg = cfg or ChunkConfig()
+    text = doc.text
 
-    1. sections = split_sections(doc.text)
-    2. A section with <= max_words words is one piece.
-       A longer one: split into paragraphs (blank-line separated) and pack
-       them greedily until adding the next one would pass target_words.
-       A single paragraph over max_words: split it at sentence ends.
-    3. Trim whitespace off each piece's span edges.
-    4. Merge pieces under min_words into the following piece, but only if
-       the result stays <= max_words.
-    5. Build Chunk objects: chunk_id f"{doc.doc_id}#{i}", url doc.url + "#anchor"
-       (no "#" when anchor is empty), text = doc.text[start:end].
-    """
-    raise NotImplementedError
+    # 1-3. sections -> pieces, with whitespace trimmed off the edges
+    pieces = []
+    for sec in split_sections(text):
+        for s, e in pack_section(text, sec, cfg):
+            s, e = trim(text, s, e)
+            if e > s:
+                pieces.append((s, e, sec))
+
+    # 4. merge tiny pieces into the next one (if the result still fits)
+    merged = []
+    carry = None                                # a tiny piece waiting to be merged
+    for s, e, sec in pieces:
+        if carry:
+            cs, ce, csec = carry
+            carry = None
+            if words(text, cs, e) <= cfg.max_words:
+                s, sec = cs, csec               # extend this piece back to cover the tiny one
+            else:
+                merged.append((cs, ce, csec))   # can't merge: keep it on its own
+        if words(text, s, e) < cfg.min_words:
+            carry = (s, e, sec)
+        else:
+            merged.append((s, e, sec))
+    if carry:                                   # tiny piece at the very end
+        cs, ce, csec = carry
+        if merged and words(text, merged[-1][0], ce) <= cfg.max_words:
+            ps, _, psec = merged.pop()
+            merged.append((ps, ce, psec))
+        else:
+            merged.append(carry)
+
+    # 5. build Chunk objects; text is ALWAYS a slice of the document
+    chunks = []
+    for i, (s, e, sec) in enumerate(merged):
+        chunks.append(Chunk(
+            chunk_id=f"{doc.doc_id}#{i}",
+            doc_id=doc.doc_id,
+            index=i,
+            text=text[s:e],
+            char_start=s,
+            char_end=e,
+            title=doc.title,
+            heading_path=sec.heading_path,
+            url=doc.url + (f"#{sec.anchor}" if sec.anchor else ""),
+        ))
+    return chunks

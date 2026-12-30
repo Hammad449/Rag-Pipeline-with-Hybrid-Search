@@ -65,13 +65,16 @@ def fetch_handbook(dest: Path, sections: list[str] = DEFAULT_SECTIONS,
     return dest
 
 def split_front_matter(raw: str) -> tuple[dict, str]:
-
     m = FRONT_MATTER_RE.match(raw)
     if not m:
         return {}, raw
-    meta = yaml.safe_load(m.group(1))
-    body = raw[m.end():]
-    return meta, body
+    try:
+        meta = yaml.safe_load(m.group(1))
+    except yaml.YAMLError:
+        meta = {}
+    if not isinstance(meta, dict):   # empty front matter gives None
+        meta = {}
+    return meta, raw[m.end():]
 
 
 def clean_markdown(body: str) -> str:
@@ -88,7 +91,7 @@ def clean_markdown(body: str) -> str:
 
 def path_to_url(rel_path: str) -> str:
     p = rel_path.removeprefix("content/").removesuffix(".md")
-    if p.endswith("/_index"):
+    if p.endswith("/_index") or p.endswith("/index"):
         p = p.rsplit("/", 1)[0]
     return f"{HANDBOOK_BASE_URL}/{p}/"
 
@@ -112,7 +115,7 @@ def load_documents(repo_dir: Path, sections: list[str] = DEFAULT_SECTIONS,
             text = clean_markdown(body)
             if len(text.split()) < min_words:
                 continue
-            doc_id = rel.removesuffix(".md").removesuffix("/_index")
+            doc_id = rel.removeprefix("content/").removesuffix(".md")
             docs.append(Document(
                 doc_id=doc_id,
                 title=str(meta.get("title") or Path(doc_id).name).strip(),

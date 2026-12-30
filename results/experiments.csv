@@ -1,0 +1,4 @@
+timestamp,commit,note,mode,n_questions,n_chunks,embed_model,rrf_k,recall@1,recall@5,recall@10,mrr@10
+2026-12-30 08:51,4cc7bd5,baseline,bm25,48,5550,BAAI/bge-small-en-v1.5,60,0.688,0.854,0.896,0.753
+2026-12-30 08:51,4cc7bd5,baseline,vector,48,5550,BAAI/bge-small-en-v1.5,60,0.708,0.854,0.875,0.773
+2026-12-30 08:51,4cc7bd5,baseline,hybrid,48,5550,BAAI/bge-small-en-v1.5,60,0.729,0.854,0.917,0.785

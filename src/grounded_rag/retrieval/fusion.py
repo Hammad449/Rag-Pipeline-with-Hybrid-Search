@@ -14,10 +14,10 @@ Run `pytest -q tests/test_retrieval.py -k rrf` to check your work.
 from __future__ import annotations
 
 
-def reciprocal_rank_fusion(rankings: list[list[int]], k: int = 60,
-                           weights: list[float] | None = None) -> list[tuple[int, float]]:
-    """rankings: e.g. [[bm25 ids best-first], [vector ids best-first]]
-    Return (id, fused score) pairs sorted best first.
-    Hint: a dict id -> score, `enumerate(ranking, start=1)`, then sorted(..., key=...).
-    """
-    raise NotImplementedError
+def reciprocal_rank_fusion(rankings, k=60, weights=None):
+    weights = weights or [1.0] * len(rankings)
+    scores = {}
+    for ranking, w in zip(rankings, weights):
+        for rank, item in enumerate(ranking, start=1):
+            scores[item] = scores.get(item, 0.0) + w / (k + rank)
+    return sorted(scores.items(), key=lambda kv: -kv[1])

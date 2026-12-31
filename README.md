@@ -1,31 +1,35 @@
 # RAG Pipeline with Hybrid Search
 
 Ask questions about a real company's internal docs and get answers that are **grounded** in those docs,
-with **citations you can verify**: every quote links to the exact section it came from.
+with **citations you can verify**: every quote is checked against its source, and links to the handbook page
+with the quote highlighted.
+
+**Live demo:** _add your Streamlit URL here after deploying (see [STEP4.md](STEP4.md))_
 
 Built from scratch as a learning project, using only free tools. The corpus is the public
-[GitLab Handbook](https://handbook.gitlab.com), pinned to one commit so results are reproducible.
+[GitLab Handbook](https://handbook.gitlab.com) (541 pages, 5,550 chunks), pinned to one commit so results are reproducible.
 
-## How it works (planned)
+## How it works
 
-1. **Ingest and chunk:** download handbook pages, strip site markup, split them at headings into ~250-word chunks.
-   Each chunk stores its exact character span, heading path and a deep link.
-2. **Hybrid retrieval:** BM25 keyword search plus local embedding search, merged with reciprocal rank fusion.
-3. **Grounded generation:** a free LLM answers only from the retrieved chunks and cites them. Code checks every
-   quote against the source and refuses when the docs don't cover the question.
-4. **Evaluation and shipping:** a benchmark of questions with known source passages tracks recall@k, MRR,
-   citation accuracy and refusal accuracy for every change. The app is deployed on Streamlit Community Cloud.
+```
+question ─► hybrid search ─► top 8 chunks [S1..S8] ─► LLM answers ONLY from them, with exact quotes
+                                                    ─► every quote verified against its source
+                                                    ─► no verified quote? ─► "I couldn't find that"
+```
 
-## Progress
-
-- [x] Step 1: ingest and chunk (see [STEP1.md](STEP1.md))
-- [x] Step 2: hybrid search and retrieval benchmark (see [STEP2.md](STEP2.md))
-- [ ] Step 3: grounded answers with verified citations (see [STEP3.md](STEP3.md))
-- [ ] Step 4: ship it and track results over time
+1. **Ingest and chunk:** strip site markup, split pages at headings into ~250-word chunks. Each chunk is an exact
+   character span of its page, with its heading path and a deep link.
+2. **Hybrid retrieval:** BM25 written from scratch + local `bge-small` embeddings (fastembed, no GPU),
+   merged with reciprocal rank fusion.
+3. **Grounded generation:** Gemini (free tier) must cite `[S#]` and copy an exact quote per source. Code verifies
+   each quote and blocks any answer it can't back up. Each verified citation gets a `#:~:text=` link that highlights it.
+4. **Evaluation:** a fixed benchmark (48 questions with gold evidence + 5 unanswerable) scores every change.
 
 ## Results
 
-Retrieval on 48 benchmark questions over 5,550 chunks (full history in [results/experiments.csv](results/experiments.csv)):
+![Retrieval quality: hybrid beats keyword-only and vector-only](results/retrieval_comparison.png)
+
+**Retrieval** (full history in [results/experiments.csv](results/experiments.csv)):
 
 | mode | recall@1 | recall@5 | recall@10 | MRR@10 |
 |---|---|---|---|---|
@@ -33,18 +37,35 @@ Retrieval on 48 benchmark questions over 5,550 chunks (full history in [results/
 | vector (bge-small) | 0.708 | 0.854 | 0.875 | 0.773 |
 | **hybrid (RRF)** | **0.729** | 0.854 | **0.917** | **0.785** |
 
+**Answers** with `gemini-flash-lite-latest` (full history in [results/answer_experiments.csv](results/answer_experiments.csv)):
+
+| chunks given (k) | correct source | citation validity | refusal accuracy | answer rate |
+|---|---|---|---|---|
+| 5 | 0.833 | 0.947 | 1.000 | 0.958 |
+| **8** | **0.875** | **0.986** | 1.000 | 0.958 |
+
+- **correct source:** answered with a verified quote from the passage that holds the answer.
+- **citation validity:** quotes that really exist in the source they cite.
+- **refusal accuracy:** questions the handbook can't answer that were correctly refused.
+
+**Known limits:** each question has one gold passage, so an answer citing a *different* page that also answers it
+counts as a miss. Questions were written from sampled chunks, so they're easier than real user questions.
+
 ## Quick start
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 pytest -q
-python scripts/build_corpus.py
-python scripts/build_index.py
-python scripts/evaluate.py
+python scripts/build_corpus.py      # download + chunk the handbook
+python scripts/build_index.py       # embed the chunks
+python scripts/evaluate.py          # retrieval benchmark
+cp .env.example .env                # add a free Gemini key
+python scripts/evaluate_answers.py  # answer benchmark
+streamlit run streamlit_app.py      # the app
 ```
 
 ## License
 
-Code: MIT. Handbook content © GitLab, used under its own license and not redistributed here;
-it is downloaded at build time.
+Code: MIT. The bundled index (`data/processed/`, `data/index/`) is derived from the GitLab Handbook,
+© GitLab B.V., published under the MIT license; see [data/HANDBOOK_LICENSE.txt](data/HANDBOOK_LICENSE.txt).

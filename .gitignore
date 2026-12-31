@@ -1,6 +1,5 @@
 data/raw/
-data/processed/
-data/index/
+data/processed/docs.jsonl
 data/cache/
 __pycache__/
 *.egg-info/

@@ -1,0 +1,9 @@
+# Used by Streamlit Community Cloud to install the live app.
+# Local development: `pip install -e ".[dev]"` instead (see README).
+streamlit>=1.45
+pandas>=2.0
+numpy>=1.26
+pyyaml>=6.0
+fastembed>=0.10
+openai>=1.40
+python-dotenv>=1.0

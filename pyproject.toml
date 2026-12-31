@@ -10,10 +10,12 @@ dependencies = [
     "fastembed>=0.10",
     "openai>=1.40",
     "python-dotenv>=1.0",
+    "streamlit>=1.45",
+    "pandas>=2.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "matplotlib>=3.8"]
 
 [build-system]
 requires = ["setuptools>=68"]

@@ -1,0 +1,3 @@
+timestamp,commit,note,model,mode,k,n_answerable,n_unanswerable,answer_rate,correct_source_rate,citation_validity,refusal_accuracy,blocked_unsupported
+2026-12-31 06:12,f5db5eb,smoke test,gemini-flash-lite-latest,hybrid,5,10,5,0.900,0.800,1.000,1.000,0
+2026-12-31 06:17,f5db5eb,baseline,gemini-flash-lite-latest,hybrid,5,48,5,0.958,0.833,0.947,1.000,0

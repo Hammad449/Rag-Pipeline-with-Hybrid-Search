@@ -1,10 +1,7 @@
-"""Step 3.1: citation verification. Never trust the model's citations: check them.
+"""Citation verification: never trust the model's citations, check them.
 
 A citation is VERIFIED when its quote really appears in the source it points
-to (ignoring case, whitespace, markdown symbols and curly quotes). If the
-model invents a quote, or cites the wrong source, verification fails.
-
-Run `pytest -q tests/test_generation.py` to check your work.
+to (ignoring case, whitespace, markdown symbols and curly quotes).
 """
 
 from __future__ import annotations
@@ -31,29 +28,25 @@ class Citation:
 
 
 def normalize_for_match(text: str) -> str:
-    """Make text comparable: text.translate(_SMART), remove _MARKDOWN chars,
-    collapse whitespace to single spaces, casefold, strip."""
-    raise NotImplementedError
+    text = text.translate(_SMART)
+    text = _MARKDOWN.sub("", text)
+    return _WS.sub(" ", text).casefold().strip()
 
 
 def quote_in_text(quote: str, text: str) -> bool:
-    """True if normalized quote is inside normalized text.
-    Also require the normalized quote to be at least 8 characters:
-    a quote like "1." or "the" proves nothing."""
-    raise NotImplementedError
+    q = normalize_for_match(quote)
+    return len(q) >= 8 and q in normalize_for_match(text)
 
 
 def cited_source_ids(answer: str) -> list[str]:
-    """['S2', 'S1'] from 'A [S2]. B [S1][S2].' : unique, in first-seen order.
-    Hint: _CITE_RE.findall(answer) gives ['2', '1', '2']."""
-    raise NotImplementedError
+    seen: list[str] = []
+    for n in _CITE_RE.findall(answer):
+        if f"S{n}" not in seen:
+            seen.append(f"S{n}")
+    return seen
 
 
 def text_fragment_url(url: str, quote: str) -> str:
-    """Link that scrolls to and highlights `quote` on the page (given: just read it).
-
-    Uses a URL text fragment: page#anchor:~:text=start,end
-    """
     words = _MARKDOWN.sub("", quote.translate(_SMART)).split()
     enc = lambda ws: url_quote(" ".join(ws), safe="")
     directive = enc(words) if len(words) <= 10 else f"{enc(words[:5])},{enc(words[-5:])}"
@@ -62,11 +55,12 @@ def text_fragment_url(url: str, quote: str) -> str:
 
 
 def verify_citations(raw: list[dict], sources: list[Chunk]) -> list[Citation]:
-    """raw: [{"source": "S2", "quote": "..."}] from the model. sources: the chunks we sent, S1 = sources[0].
-
-    For each raw citation build a Citation:
-    - chunk: sources[n - 1] for "S<n>" if that index exists, else None (the model made it up)
-    - verified: chunk is not None and quote_in_text(quote, chunk.text)
-    - url: text_fragment_url(chunk.url, quote) if verified, else ""
-    """
-    raise NotImplementedError
+    out = []
+    for c in raw:
+        sid = c["source"]
+        idx = int(sid[1:]) - 1 if re.fullmatch(r"S\d+", sid) else -1
+        chunk = sources[idx] if 0 <= idx < len(sources) else None
+        ok = chunk is not None and quote_in_text(c["quote"], chunk.text)
+        url = text_fragment_url(chunk.url, c["quote"]) if ok else ""
+        out.append(Citation(sid, c["quote"], chunk, ok, url))
+    return out

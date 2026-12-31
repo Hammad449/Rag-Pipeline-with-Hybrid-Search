@@ -18,14 +18,20 @@ Built from scratch as a learning project, using only free tools. The corpus is t
 
 ## Progress
 
-- [ ] Step 1: ingest and chunk (see [STEP1.md](STEP1.md))
-- [ ] Step 2: hybrid search and retrieval benchmark (see [STEP2.md](STEP2.md))
-- [ ] Step 3: grounded answers with verified citations
+- [x] Step 1: ingest and chunk (see [STEP1.md](STEP1.md))
+- [x] Step 2: hybrid search and retrieval benchmark (see [STEP2.md](STEP2.md))
+- [ ] Step 3: grounded answers with verified citations (see [STEP3.md](STEP3.md))
 - [ ] Step 4: ship it and track results over time
 
 ## Results
 
-_Benchmark results will go here, one row per experiment._
+Retrieval on 48 benchmark questions over 5,550 chunks (full history in [results/experiments.csv](results/experiments.csv)):
+
+| mode | recall@1 | recall@5 | recall@10 | MRR@10 |
+|---|---|---|---|---|
+| BM25 | 0.688 | 0.854 | 0.896 | 0.753 |
+| vector (bge-small) | 0.708 | 0.854 | 0.875 | 0.773 |
+| **hybrid (RRF)** | **0.729** | 0.854 | **0.917** | **0.785** |
 
 ## Quick start
 

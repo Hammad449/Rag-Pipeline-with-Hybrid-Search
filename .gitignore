@@ -1,6 +1,7 @@
 data/raw/
 data/processed/
 data/index/
+data/cache/
 __pycache__/
 *.egg-info/
 .venv/

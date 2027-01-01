@@ -1,4 +1,4 @@
-"""Step 1: download the handbook, clean it, chunk it, save JSONL.
+"""Download the handbook, clean it, chunk it, save JSONL.
 
 Usage:
     python scripts/build_corpus.py            # writes data/processed/{docs,chunks}.jsonl

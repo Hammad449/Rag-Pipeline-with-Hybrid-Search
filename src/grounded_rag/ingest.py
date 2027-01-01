@@ -1,7 +1,4 @@
-"""Step 1.2 + 1.3: download the GitLab Handbook and turn pages into clean Documents.
-
-Read STEP1.md for the walkthrough. Run `pytest -q` to check your work.
-"""
+"""Download the GitLab Handbook and turn pages into clean Documents."""
 
 from __future__ import annotations
 
@@ -42,7 +39,7 @@ def fetch_handbook(dest: Path, sections: list[str] = DEFAULT_SECTIONS,
 
     If `dest/.git` already exists, do nothing and return `dest`.
 
-    TODO: run these git commands inside `dest` (use subprocess.run(..., check=True)):
+    Equivalent to running, inside `dest`:
         git init
         git remote add origin <HANDBOOK_REPO>
         git sparse-checkout set <sections...>

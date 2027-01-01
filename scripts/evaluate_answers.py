@@ -1,4 +1,4 @@
-"""Step 3: score the full RAG loop on the benchmark.
+"""Score the full RAG loop on the benchmark.
 
 Usage:
     python scripts/evaluate_answers.py --note "baseline"

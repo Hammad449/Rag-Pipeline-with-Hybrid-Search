@@ -1,4 +1,4 @@
-"""Step 2: embed every chunk once and save the vectors.
+"""Embed every chunk once and save the vectors.
 
 Usage:
     python scripts/build_index.py

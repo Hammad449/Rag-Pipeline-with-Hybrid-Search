@@ -1,1 +1,1 @@
-"""Step 3: grounded answers with verified citations."""
+"""Grounded answers with verified citations."""

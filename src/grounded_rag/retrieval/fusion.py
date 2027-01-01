@@ -1,4 +1,4 @@
-"""Step 2.2: Reciprocal Rank Fusion (RRF).
+"""Reciprocal Rank Fusion (RRF).
 
 BM25 scores (0..30ish) and cosine similarities (0..1) aren't on the same
 scale, so we can't add them. RRF only uses each item's *rank*:
@@ -7,8 +7,6 @@ scale, so we can't add them. RRF only uses each item's *rank*:
 
 An item ranked high by both searches wins; an item ranked #1 by only one
 search still does well. k = 60 comes from the original RRF paper.
-
-Run `pytest -q tests/test_retrieval.py -k rrf` to check your work.
 """
 
 from __future__ import annotations

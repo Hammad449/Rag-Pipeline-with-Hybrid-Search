@@ -1,7 +1,7 @@
 """Ask the GitLab Handbook: a grounded RAG demo with verified citations.
 
 Run locally:   streamlit run streamlit_app.py
-Deploy:        see STEP4.md (Streamlit Community Cloud, free)
+Deploy:        Streamlit Community Cloud, with LLM_API_KEY and LLM_MODEL in the app's secrets
 """
 
 from __future__ import annotations

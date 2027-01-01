@@ -1,4 +1,4 @@
-"""Step 2: score keyword, vector and hybrid retrieval on the benchmark.
+"""Score keyword, vector and hybrid retrieval on the benchmark.
 
 Usage:
     python scripts/evaluate.py                       # all three modes

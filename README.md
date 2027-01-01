@@ -4,7 +4,7 @@ Ask questions about a real company's internal docs and get answers that are **gr
 with **citations you can verify**: every quote is checked against its source, and links to the handbook page
 with the quote highlighted.
 
-**Live demo:** _add your Streamlit URL here after deploying (see [STEP4.md](STEP4.md))_
+**Live demo:** [rag-pipeline-with-hybrid-search.streamlit.app](https://rag-pipeline-with-hybrid-search.streamlit.app/) (free hosting: if it is asleep, click the button to wake it, ~1 min)
 
 Built from scratch as a learning project, using only free tools. The corpus is the public
 [GitLab Handbook](https://handbook.gitlab.com) (541 pages, 5,550 chunks), pinned to one commit so results are reproducible.
